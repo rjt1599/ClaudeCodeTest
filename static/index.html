@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workout Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f1a;
+      --surface: #1a1a2e;
+      --card: #16213e;
+      --accent: #e94560;
+      --accent2: #0f3460;
+      --text: #eee;
+      --muted: #888;
+      --border: #2a2a4a;
+      --green: #4ade80;
+    }
+
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; min-height: 100vh; }
+
+    /* ── Nav ── */
+    nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 1.5rem;
+      gap: 0.25rem;
+      position: sticky; top: 0; z-index: 10;
+    }
+    nav h1 { font-size: 1.1rem; color: var(--accent); letter-spacing: 2px; margin-right: auto; padding: 1rem 0; }
+    nav button {
+      background: none; border: none; color: var(--muted);
+      padding: 1rem 1.1rem; cursor: pointer; font-size: 0.9rem;
+      border-bottom: 3px solid transparent; transition: color .2s, border-color .2s;
+    }
+    nav button.active, nav button:hover { color: var(--text); border-bottom-color: var(--accent); }
+
+    /* ── Layout ── */
+    main { max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    /* ── Cards ── */
+    .card { background: var(--card); border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; border: 1px solid var(--border); }
+    .card h2 { font-size: 1rem; color: var(--accent); margin-bottom: 1rem; }
+
+    /* ── Form elements ── */
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.3rem; }
+    input, select, textarea {
+      width: 100%; background: var(--accent2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 0.6rem 0.8rem;
+      font-size: 0.95rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 60px; }
+
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+    .form-group { margin-bottom: 0.85rem; }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: 0.6rem 1.4rem; border: none; border-radius: 8px;
+      cursor: pointer; font-size: 0.9rem; font-weight: 600; transition: opacity .15s, transform .1s;
+    }
+    .btn:hover { opacity: .85; transform: scale(1.02); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-ghost { background: var(--accent2); color: var(--text); }
+    .btn-danger { background: #7f1d1d; color: #fca5a5; }
+    .btn-sm { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
+
+    /* ── Set pills ── */
+    .set-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+    .set-pill {
+      background: var(--accent2); border-radius: 20px; padding: 0.35rem 0.85rem;
+      font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .set-pill .del { cursor: pointer; color: var(--muted); font-size: 1rem; line-height: 1; }
+    .set-pill .del:hover { color: var(--accent); }
+
+    /* ── History list ── */
+    .workout-item {
+      background: var(--card); border-radius: 12px; border: 1px solid var(--border);
+      margin-bottom: 0.75rem; overflow: hidden;
+    }
+    .workout-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.85rem 1.1rem; cursor: pointer;
+    }
+    .workout-header:hover { background: var(--accent2); }
+    .workout-date { font-weight: 600; }
+    .workout-meta { font-size: 0.8rem; color: var(--muted); }
+    .workout-body { padding: 1rem 1.1rem; border-top: 1px solid var(--border); display: none; }
+    .workout-body.open { display: block; }
+    .set-row { display: flex; justify-content: space-between; padding: 0.3rem 0; font-size: 0.9rem; border-bottom: 1px solid var(--border); }
+    .set-row:last-child { border: none; }
+    .set-ex { color: var(--text); }
+    .set-detail { color: var(--muted); }
+
+    /* ── Library grid ── */
+    .category-group { margin-bottom: 1.5rem; }
+    .category-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent); margin-bottom: 0.6rem; }
+    .ex-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .ex-tag { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 0.3rem 0.9rem; font-size: 0.85rem; }
+
+    /* ── Progress ── */
+    #chart-container { background: var(--card); border-radius: 12px; padding: 1.25rem; border: 1px solid var(--border); margin-top: 1rem; }
+    #no-data { color: var(--muted); text-align: center; padding: 2rem; display: none; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 1.5rem; right: 1.5rem;
+      background: var(--green); color: #000; padding: 0.7rem 1.2rem;
+      border-radius: 8px; font-size: 0.9rem; font-weight: 600;
+      opacity: 0; transition: opacity .3s; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <h1>WORKOUT TRACKER</h1>
+  <button class="active" onclick="showTab('log', this)">Log</button>
+  <button onclick="showTab('history', this)">History</button>
+  <button onclick="showTab('library', this)">Library</button>
+  <button onclick="showTab('progress', this)">Progress</button>
+</nav>
+
+<main>
+
+  <!-- ── LOG TAB ── -->
+  <div id="tab-log" class="tab active">
+    <div class="card">
+      <h2>Start Workout</h2>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" id="log-date">
+      </div>
+      <div class="form-group">
+        <label>Notes (optional)</label>
+        <textarea id="log-notes" placeholder="e.g. felt strong today"></textarea>
+      </div>
+      <button class="btn btn-primary" onclick="createWorkout()">Create Workout</button>
+    </div>
+
+    <div class="card" id="add-set-card" style="display:none">
+      <h2>Add Exercise</h2>
+      <div class="form-group">
+        <label>Exercise</label>
+        <select id="set-exercise"></select>
+      </div>
+      <div class="row">
+        <div class="form-group">
+          <label>Sets</label>
+          <input type="number" id="set-sets" value="3" min="1">
+        </div>
+        <div class="form-group">
+          <label>Reps</label>
+          <input type="number" id="set-reps" value="10" min="1">
+        </div>
+        <div class="form-group">
+          <label>Weight (kg)</label>
+          <input type="number" id="set-weight" value="0" min="0" step="0.5">
+        </div>
+      </div>
+      <div style="display:flex;gap:.75rem;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="addSet()">Add Set</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteCurrentWorkout()">Delete Workout</button>
+      </div>
+      <div id="current-sets" class="set-list" style="margin-top:1rem"></div>
+    </div>
+  </div>
+
+  <!-- ── HISTORY TAB ── -->
+  <div id="tab-history" class="tab">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+      <h2 style="font-size:1.1rem">Past Workouts</h2>
+      <button class="btn btn-ghost btn-sm" onclick="loadHistory()">Refresh</button>
+    </div>
+    <div id="history-list"><p style="color:var(--muted)">Loading...</p></div>
+  </div>
+
+  <!-- ── LIBRARY TAB ── -->
+  <div id="tab-library" class="tab">
+    <div id="library-content"></div>
+  </div>
+
+  <!-- ── PROGRESS TAB ── -->
+  <div id="tab-progress" class="tab">
+    <div class="card">
+      <h2>Progress Chart</h2>
+      <div class="form-group">
+        <label>Exercise</label>
+        <select id="prog-exercise" onchange="loadProgress()"></select>
+      </div>
+    </div>
+    <div id="chart-container">
+      <canvas id="progress-chart"></canvas>
+      <p id="no-data">No data yet — log some workouts first.</p>
+    </div>
+  </div>
+
+</main>
+
+<div id="toast"></div>
+
+<script>
+  const API = "";
+  let exercises = [];
+  let currentWorkoutId = null;
+  let progressChart = null;
+
+  // ── Utilities ─────────────────────────────────────────────
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 2500);
+  }
+
+  function showTab(name, btn) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.getElementById("tab-" + name).classList.add("active");
+    btn.classList.add("active");
+    if (name === "history") loadHistory();
+    if (name === "library") loadLibrary();
+    if (name === "progress") loadProgressExercises();
+  }
+
+  async function api(path, options) {
+    const res = await fetch(API + path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  // ── Exercises ─────────────────────────────────────────────
+
+  async function loadExercises() {
+    exercises = await api("/api/exercises");
+    const sel = document.getElementById("set-exercise");
+    sel.innerHTML = exercises.map(e => `<option value="${e.id}">${e.name} (${e.category})</option>`).join("");
+    const psel = document.getElementById("prog-exercise");
+    psel.innerHTML = exercises.map(e => `<option value="${e.id}">${e.name}</option>`).join("");
+  }
+
+  // ── Log Tab ───────────────────────────────────────────────
+
+  async function createWorkout() {
+    const date = document.getElementById("log-date").value;
+    const notes = document.getElementById("log-notes").value;
+    if (!date) { alert("Please pick a date."); return; }
+    const res = await api("/api/workouts", {
+      method: "POST",
+      body: JSON.stringify({ date, notes }),
+    });
+    currentWorkoutId = res.id;
+    document.getElementById("add-set-card").style.display = "block";
+    document.getElementById("current-sets").innerHTML = "";
+    toast("Workout created!");
+  }
+
+  async function addSet() {
+    if (!currentWorkoutId) return;
+    const exercise_id = +document.getElementById("set-exercise").value;
+    const sets = +document.getElementById("set-sets").value;
+    const reps = +document.getElementById("set-reps").value;
+    const weight_kg = +document.getElementById("set-weight").value;
+    const res = await api(`/api/workouts/${currentWorkoutId}/sets`, {
+      method: "POST",
+      body: JSON.stringify({ exercise_id, sets, reps, weight_kg }),
+    });
+    const ex = exercises.find(e => e.id === exercise_id);
+    const pill = document.createElement("div");
+    pill.className = "set-pill";
+    pill.dataset.sid = res.id;
+    pill.innerHTML = `<span><strong>${ex.name}</strong> — ${sets}×${reps} @ ${weight_kg}kg</span><span class="del" onclick="removeSet(${res.id}, this)">✕</span>`;
+    document.getElementById("current-sets").appendChild(pill);
+    toast("Set added!");
+  }
+
+  async function removeSet(sid, el) {
+    await api(`/api/sets/${sid}`, { method: "DELETE" });
+    el.closest(".set-pill").remove();
+  }
+
+  async function deleteCurrentWorkout() {
+    if (!currentWorkoutId) return;
+    if (!confirm("Delete this workout?")) return;
+    await api(`/api/workouts/${currentWorkoutId}`, { method: "DELETE" });
+    currentWorkoutId = null;
+    document.getElementById("add-set-card").style.display = "none";
+    document.getElementById("log-date").value = "";
+    document.getElementById("log-notes").value = "";
+    toast("Workout deleted.");
+  }
+
+  // ── History Tab ───────────────────────────────────────────
+
+  async function loadHistory() {
+    const container = document.getElementById("history-list");
+    const workouts = await api("/api/workouts");
+    if (!workouts.length) {
+      container.innerHTML = `<p style="color:var(--muted)">No workouts yet. Start logging!</p>`;
+      return;
+    }
+    container.innerHTML = workouts.map(w => `
+      <div class="workout-item">
+        <div class="workout-header" onclick="toggleWorkout(${w.id}, this)">
+          <div>
+            <div class="workout-date">${w.date}</div>
+            ${w.notes ? `<div class="workout-meta">${w.notes}</div>` : ""}
+          </div>
+          <span style="color:var(--muted);font-size:1.2rem">›</span>
+        </div>
+        <div class="workout-body" id="wb-${w.id}"></div>
+      </div>
+    `).join("");
+  }
+
+  async function toggleWorkout(id, header) {
+    const body = document.getElementById("wb-" + id);
+    if (body.classList.contains("open")) {
+      body.classList.remove("open");
+      return;
+    }
+    const data = await api(`/api/workouts/${id}`);
+    if (!data.sets.length) {
+      body.innerHTML = `<p style="color:var(--muted);font-size:.9rem">No exercises logged.</p>`;
+    } else {
+      body.innerHTML = data.sets.map(s => `
+        <div class="set-row">
+          <span class="set-ex">${s.exercise_name}</span>
+          <span class="set-detail">${s.sets}×${s.reps} @ ${s.weight_kg}kg</span>
+        </div>
+      `).join("") + `<button class="btn btn-danger btn-sm" style="margin-top:.75rem" onclick="deleteWorkoutFromHistory(${id})">Delete Workout</button>`;
+    }
+    body.classList.add("open");
+  }
+
+  async function deleteWorkoutFromHistory(id) {
+    if (!confirm("Delete this workout?")) return;
+    await api(`/api/workouts/${id}`, { method: "DELETE" });
+    loadHistory();
+    toast("Workout deleted.");
+  }
+
+  // ── Library Tab ───────────────────────────────────────────
+
+  function loadLibrary() {
+    const groups = {};
+    exercises.forEach(e => {
+      if (!groups[e.category]) groups[e.category] = [];
+      groups[e.category].push(e.name);
+    });
+    document.getElementById("library-content").innerHTML = Object.entries(groups).map(([cat, names]) => `
+      <div class="category-group">
+        <div class="category-title">${cat}</div>
+        <div class="ex-grid">${names.map(n => `<span class="ex-tag">${n}</span>`).join("")}</div>
+      </div>
+    `).join("");
+  }
+
+  // ── Progress Tab ──────────────────────────────────────────
+
+  function loadProgressExercises() {
+    if (exercises.length) loadProgress();
+  }
+
+  async function loadProgress() {
+    const eid = document.getElementById("prog-exercise").value;
+    if (!eid) return;
+    const data = await api(`/api/progress/${eid}`);
+    const canvas = document.getElementById("progress-chart");
+    const noData = document.getElementById("no-data");
+
+    if (!data.length) {
+      canvas.style.display = "none";
+      noData.style.display = "block";
+      return;
+    }
+    canvas.style.display = "block";
+    noData.style.display = "none";
+
+    if (progressChart) progressChart.destroy();
+    progressChart = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: data.map(d => d.date),
+        datasets: [{
+          label: "Max Weight (kg)",
+          data: data.map(d => d.max_weight),
+          borderColor: "#e94560",
+          backgroundColor: "rgba(233,69,96,0.15)",
+          tension: 0.3,
+          fill: true,
+          pointBackgroundColor: "#e94560",
+        }],
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: "#eee" } } },
+        scales: {
+          x: { ticks: { color: "#888" }, grid: { color: "#2a2a4a" } },
+          y: { ticks: { color: "#888" }, grid: { color: "#2a2a4a" } },
+        },
+      },
+    });
+  }
+
+  // ── Init ──────────────────────────────────────────────────
+
+  document.getElementById("log-date").value = new Date().toISOString().split("T")[0];
+  loadExercises();
+</script>
+</body>
+</html>
